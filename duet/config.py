@@ -181,6 +181,11 @@ class Config:
         p = Path(getattr(self.paths, name))
         return p if p.is_absolute() else REPO_ROOT / p
 
+    def resolve(self, path: str) -> Path:
+        """Resolve any repo-relative path from the config (absolute paths pass through)."""
+        p = Path(path)
+        return p if p.is_absolute() else REPO_ROOT / p
+
     def to_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
 

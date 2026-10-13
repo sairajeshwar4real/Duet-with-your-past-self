@@ -207,11 +207,45 @@ def finetune(
     return metrics
 
 
+def finetune_remi(cfg: Config, participant: Optional[str], from_scratch: bool, midi_dir: Optional[str], base_model: Optional[str],
+                  out_dir: Optional[Path], device: str, max_steps: Optional[int]) -> dict:
+    """REMI fallback: pretrain from scratch on a MIDI folder (e.g. MAESTRO) or fine-tune on Past sessions."""
+    from duet.preprocess import PAST_TRAIN, PAST_VALID, augment_transpositions, load_processed_sessions
+    from duet.remi import train_remi
+    from duet.tokens import read_midi_notes
+
+    rc, fc, pc = cfg.model.remi, cfg.finetune, cfg.preprocess
+    if from_scratch:
+        files = sorted(p for ext in ("*.mid", "*.midi", "*.MID") for p in cfg.resolve(midi_dir or rc.maestro_dir).rglob(ext))
+        if not files:
+            raise FileNotFoundError(f"no MIDI files under {midi_dir or rc.maestro_dir}")
+        tracks = [(read_midi_notes(f), cfg.tempo.bpm) for f in files]
+        n_valid = max(1, len(tracks) // 20)
+        train, valid = tracks[n_valid:], tracks[:n_valid]
+        init_from, out = None, out_dir or (cfg.path("models_dir") / "remi_base")
+        lr = 3e-4
+    else:
+        if not participant:
+            raise ValueError("--participant is required unless --from-scratch")
+        sessions = load_processed_sessions(cfg.path("processed_dir"), participant)
+        train = [(t, s.bpm) for s in sessions if s.period == PAST_TRAIN
+                 for t in augment_transpositions(s.notes, pc.transpose_min, pc.transpose_max, pc.pitch_min, pc.pitch_max)]
+        valid = [(s.notes, s.bpm) for s in sessions if s.period == PAST_VALID]
+        init_from = base_model or str(cfg.resolve(rc.model_path))
+        out = out_dir or (cfg.path("models_dir") / participant)
+        lr = fc.lr_full
+    return train_remi(train, valid, Path(out), rc.n_layer, rc.n_embd, rc.n_head, rc.context, init_from, lr, fc.epochs,
+                      fc.batch_size, device, max_steps, fc.early_stopping_patience)
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Fine-tune the base model on a participant's Past sessions.")
-    parser.add_argument("--participant", required=True)
+    parser.add_argument("--participant", default=None)
     parser.add_argument("--lora", action="store_true", default=None, help="LoRA on GPT-2 attention instead of full fine-tuning")
     parser.add_argument("--base-model", default=None, help="HF name or path (default: config model.base_model)")
+    parser.add_argument("--backend", default=None, choices=["anticipation", "remi"], help="default: config model.backend")
+    parser.add_argument("--from-scratch", action="store_true", help="REMI only: pretrain a new model on --midi-dir")
+    parser.add_argument("--midi-dir", default=None, help="REMI pretraining corpus (default: config model.remi.maestro_dir)")
     parser.add_argument("--device", default=None, choices=["auto", "mps", "cpu"])
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--lr", type=float, default=None, help="override the learning rate")
@@ -228,7 +262,14 @@ def main(argv: Optional[list[str]] = None) -> None:
         cfg.finetune.epochs = args.epochs
     if args.lr:
         cfg.finetune.lr_full = cfg.finetune.lr_lora = args.lr
-    finetune(cfg, args.participant, lora=args.lora, base_model=args.base_model, out_dir=Path(args.out) if args.out else None,
+    out = Path(args.out) if args.out else None
+    if (args.backend or cfg.model.backend) == "remi":
+        finetune_remi(cfg, args.participant, args.from_scratch, args.midi_dir, args.base_model, out,
+                      pick_device(args.device or cfg.model.device), args.max_steps)
+        return
+    if not args.participant:
+        parser.error("--participant is required")
+    finetune(cfg, args.participant, lora=args.lora, base_model=args.base_model, out_dir=out,
              device=args.device, max_steps=args.max_steps, mix_path=args.mix_path, mix_ratio=args.mix_ratio)
 
 
