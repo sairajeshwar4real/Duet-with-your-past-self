@@ -139,8 +139,10 @@ class JamConfig:
     gap_beats: float = 1.0
     response_bars: int = 2
     polite: bool = True
+    empty_retries: int = 2
     hop_beats: int = 2
     lookahead_beats: int = 4
+    lead_beats: int = 1
     pitch_range: Optional[list[int]] = field(default_factory=lambda: [36, 59])
     latency_margin_s: float = 0.05
     lick_prob: float = 0.1
