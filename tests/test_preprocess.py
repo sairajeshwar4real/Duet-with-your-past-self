@@ -2,6 +2,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from anticipation import ops
 from anticipation.config import MAX_DUR, MAX_NOTE, MAX_TIME
 from anticipation.vocab import AUTOREGRESS, DUR_OFFSET, NOTE_OFFSET, REST, SEPARATOR, TIME_OFFSET
 
@@ -77,8 +78,8 @@ def test_augment_transpositions_keeps_range():
     assert all(21 <= n.pitch <= 108 for t in aug for n in t)
 
 
-def _check_sequence(seq):
-    assert len(seq) == 1024 and seq[0] == AUTOREGRESS
+def _check_sequence(seq, full=True):
+    assert (len(seq) == 1024 if full else 4 <= len(seq) <= 1024) and len(seq) % 3 == 1 and seq[0] == AUTOREGRESS
     body = seq[1:]
     for tm, du, no in zip(body[0::3], body[1::3], body[2::3]):
         if no == SEPARATOR:
@@ -90,11 +91,12 @@ def _check_sequence(seq):
 
 
 def test_build_sequences_format():
-    tracks = [random_notes(300, seed=s, step=0.2) for s in range(4)]  # 4 x 60 s
+    tracks = [random_notes(300, seed=s, step=0.2) for s in range(4)]  # 4 x 60 s, dense: full chunks
     seqs, dropped = build_sequences(tracks)
     assert dropped == 0 and len(seqs) >= 3
-    for s in seqs:
+    for s in seqs[:-1]:
         _check_sequence(s)
+    _check_sequence(seqs[-1], full=False)  # remainder
     # the first chunk starts at a separator and at time 0
     assert seqs[0][1:4] == [SEPARATOR] * 3
     # REST padding appears for silent gaps > 1 s
@@ -103,12 +105,31 @@ def test_build_sequences_format():
     assert REST in seqs2[0][3::3]
 
 
-def test_build_sequences_drops_overlong_chunks():
-    sparse = [[Note(i * 1.5, 0.1, 60) for i in range(400)]]  # REST every second -> ~1 event/0.75 s
-    seqs, dropped = build_sequences(sparse, tail_window=False)
+def test_build_sequences_short_split_is_kept():
+    seqs, _ = build_sequences([random_notes(50, seed=0)])
+    assert len(seqs) == 1 and seqs[0][0] == AUTOREGRESS and len(seqs[0]) == 1 + 3 + 3 * 50 + 3 * 0  # no gaps -> no REST
+    assert build_sequences([random_notes(50, seed=0)], allow_short=False)[0] == []
+
+
+def test_build_sequences_reference_mode_drops_overlong_chunks():
+    sparse = [[Note(i * 1.5, 0.1, 60) for i in range(400)]]  # with REST padding: ~1.3 events/s -> 341 events span > 100 s
+    seqs, dropped = build_sequences(sparse, tail_window=False, time_split=False)
     for s in seqs:
         _check_sequence(s)
     assert dropped >= 1
+
+
+def test_build_sequences_time_split_keeps_sparse_playing():
+    sparse = [[Note(i * 1.5, 0.1, 60 + i % 12) for i in range(400)], [Note(i * 0.2, 0.1, 50) for i in range(600)]]
+    seqs, dropped = build_sequences(sparse)
+    assert dropped == 0
+    n_notes = 0
+    for s in seqs:
+        _check_sequence(s, full=False)
+        assert ops.max_time(s[1:], seconds=False) < MAX_TIME
+        n_notes += sum(1 for no in s[3::3] if no not in (REST, SEPARATOR))
+    assert n_notes == 1000  # every note survives (each lands in exactly one chunk)
+    assert any(len(s) == 1024 for s in seqs)  # dense track still yields full chunks
 
 
 def test_preprocess_pipeline(tmp_path):
@@ -124,7 +145,7 @@ def test_preprocess_pipeline(tmp_path):
     summary = preprocess_participant(cfg, "P01")
     assert summary["n_train_sequences"] > 0 and summary["n_valid_sequences"] > 0
     for s in read_sequences(tmp_path / "processed" / "P01" / "train.txt"):
-        _check_sequence(s)
+        _check_sequence(s, full=False)
     loaded = load_processed_sessions(tmp_path / "processed", "P01")
     assert len(loaded) == 6
     assert sum(s.period == PRESENT for s in loaded) == 3

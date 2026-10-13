@@ -43,22 +43,28 @@ def pick_device(pref: str = "auto") -> str:
 
 
 class SequenceDataset(Dataset):
-    """Fixed-length token sequences for causal LM training (labels = inputs)."""
+    """Token sequences for causal LM training (labels = inputs).
 
-    def __init__(self, seqs: Sequence[Sequence[int]]) -> None:
+    Shorter sequences are right-padded to the longest one; padding is masked out of
+    attention and ignored in the loss (label -100).
+    """
+
+    def __init__(self, seqs: Sequence[Sequence[int]], pad_id: int = 0) -> None:
         if not seqs:
             raise ValueError("empty dataset")
-        lengths = {len(s) for s in seqs}
-        if len(lengths) != 1:
-            raise ValueError(f"sequences must all have the same length, got {sorted(lengths)}")
-        self.data = torch.tensor(seqs, dtype=torch.long)
+        length = max(len(s) for s in seqs)
+        self.data = torch.full((len(seqs), length), pad_id, dtype=torch.long)
+        self.mask = torch.zeros((len(seqs), length), dtype=torch.long)
+        for i, s in enumerate(seqs):
+            self.data[i, : len(s)] = torch.tensor(s, dtype=torch.long)
+            self.mask[i, : len(s)] = 1
 
     def __len__(self) -> int:
         return self.data.shape[0]
 
     def __getitem__(self, i: int) -> dict[str, torch.Tensor]:
-        x = self.data[i]
-        return {"input_ids": x, "labels": x.clone(), "attention_mask": torch.ones_like(x)}
+        x, m = self.data[i], self.mask[i]
+        return {"input_ids": x, "labels": x.masked_fill(m == 0, -100), "attention_mask": m}
 
 
 def mix_sequences(personal: list[list[int]], base: list[list[int]], ratio: float, seed: int = 0) -> list[list[int]]:

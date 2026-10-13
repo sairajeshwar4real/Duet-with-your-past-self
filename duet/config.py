@@ -73,6 +73,8 @@ class PreprocessConfig:
     pitch_max: int = 108
     augment_valid: bool = False
     tail_window: bool = True
+    allow_short: bool = True
+    time_split: bool = True
     seed: int = 0
 
 
@@ -85,6 +87,7 @@ class LicksConfig:
     max_ioi_beats: float = 2.0
     min_past_count: int = 3
     eps: float = 0.5
+    closed_only: bool = True
     top_n_print: int = 10
 
 
