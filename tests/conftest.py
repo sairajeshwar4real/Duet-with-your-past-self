@@ -34,3 +34,18 @@ def write_session_midi(path: Path, notes: list[Note], bpm: float = 90.0, pedal: 
 @pytest.fixture
 def melody() -> list[Note]:
     return random_notes(60, seed=1)
+
+
+@pytest.fixture(scope="session")
+def tiny_model_dir(tmp_path_factory) -> Path:
+    """A tiny randomly initialised GPT-2 with the real anticipation VOCAB_SIZE, saved to disk."""
+    import torch
+    from anticipation.vocab import VOCAB_SIZE
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    torch.manual_seed(0)
+    cfg = GPT2Config(vocab_size=VOCAB_SIZE, n_positions=1024, n_embd=32, n_layer=2, n_head=2)
+    model = GPT2LMHeadModel(cfg)
+    path = tmp_path_factory.mktemp("tiny_gpt2")
+    model.save_pretrained(str(path))
+    return path
