@@ -97,10 +97,12 @@ jam:
   # call-and-response
   gap_beats: 1.0
   response_bars: 2
-  polite: true
+  polite: true            # stop the answer when the human starts playing again
+  empty_retries: 2        # resample an answer that came back empty (if there is still time)
   # simultaneous
   hop_beats: 2
   lookahead_beats: 4
+  lead_beats: 1           # window starts this many beats after the hop; the generation budget is ~lead_beats
   pitch_range: [36, 59]   # simultaneous mode: AI stays below middle C
   latency_margin_s: 0.05  # minimum lead time before a scheduled note
   # dropped-lick injection
