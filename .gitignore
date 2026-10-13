@@ -1,0 +1,13 @@
+# environments
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# data, models, outputs (never commit participant data)
+data/
+models/
+logs/
+results/
