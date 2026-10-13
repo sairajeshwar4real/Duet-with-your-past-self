@@ -1,0 +1,121 @@
+# Duet With Your Past Self: central configuration.
+# Every CLI reads this file (override with --config PATH); CLI flags override values here.
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  licks_dir: data/licks
+  models_dir: models
+  logs_dir: logs
+  results_dir: results
+
+tempo:
+  bpm: 90                 # default session tempo (fixed, click-track based)
+  beats_per_bar: 4
+
+midi:
+  input_port: null        # null = first available input port
+  output_port: null       # null = create virtual output port (below)
+  virtual_output_name: "Duet AI"
+  ai_channel: 1           # 1-based MIDI channel for AI notes
+  click_channel: 10       # 1-based; channel 10 = GM drums
+
+click:
+  enabled: false
+  count_in_bars: 1
+  accent_note: 76         # GM hi wood block
+  normal_note: 77         # GM low wood block
+  accent_velocity: 100
+  normal_velocity: 70
+  note_length_s: 0.05
+
+record:
+  ticks_per_beat: 480
+
+preprocess:
+  min_note_s: 0.03        # drop notes shorter than this (raw, before sustain)
+  sustain_threshold: 64   # CC64 value >= threshold counts as pedal down
+  past_cutoff_date: null  # "YYYY-MM-DD": sessions before this are Past; null = first half by date
+  valid_fraction: 0.1     # share of Past sessions held out for validation
+  transpose_min: -5
+  transpose_max: 6
+  pitch_min: 21
+  pitch_max: 108
+  augment_valid: false
+  tail_window: true       # also emit one overlapping window covering the leftover tail
+  seed: 0
+
+licks:
+  chord_window_s: 0.03    # onsets within this window form one chord (top note kept)
+  min_len: 4              # motif length in notes
+  max_len: 6
+  subdivisions_per_beat: 4  # IOI quantization grid (4 = 16ths)
+  max_ioi_beats: 2.0      # gaps longer than this split phrases
+  min_past_count: 3
+  eps: 0.5                # smoothing for drop_score (per-1000-note frequencies)
+  top_n_print: 10
+
+model:
+  backend: anticipation   # anticipation | remi | dummy
+  base_model: stanford-crfm/music-small-800k
+  device: auto            # auto | mps | cpu
+  history_s: 20.0         # seconds of context fed to the model
+  top_p: 0.95
+  trim_to_tokens: 768     # when the context fills up mid-generation, trim to this many tokens
+  remi:
+    model_path: models/remi_base
+    maestro_dir: data/maestro
+    n_layer: 6
+    n_embd: 384
+    n_head: 6
+    context: 1024
+
+finetune:
+  lora: false
+  lr_full: 1.0e-4
+  lr_lora: 5.0e-4
+  epochs: 10
+  batch_size: 2
+  grad_accum: 8
+  warmup_ratio: 0.05
+  weight_decay: 0.0
+  early_stopping_patience: 2
+  eval_every_epochs: 1
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  base_mix_path: null     # optional file of base-style sequences (same format as train.txt)
+  base_mix_ratio: 0.0     # extra base sequences as a fraction of the personal training set
+  seed: 0
+
+jam:
+  mode: callresponse      # callresponse | simultaneous
+  model: personal         # personal | base | other:P03 | dummy | path/to/model
+  partner_label: "Partner A"
+  history_s: 20.0
+  top_p: 0.95
+  # call-and-response
+  gap_beats: 1.0
+  response_bars: 2
+  polite: true
+  # simultaneous
+  hop_beats: 2
+  lookahead_beats: 4
+  pitch_range: [36, 59]   # simultaneous mode: AI stays below middle C
+  latency_margin_s: 0.05  # minimum lead time before a scheduled note
+  # dropped-lick injection
+  lick_prob: 0.1
+  lick_prob_step: 0.05
+  lick_min_score: 1.5
+  lick_top_k: 20
+  ai_velocity: null       # null = follow the human's recent velocity
+
+evaluate:
+  prompt_s: 8.0
+  continuation_s: 8.0
+  n_continuations: 20
+  prompt_source: both     # valid | present | both
+  window_bars: 8
+  cv_folds: 5
+  ngram_n: 8
+  seed: 0
