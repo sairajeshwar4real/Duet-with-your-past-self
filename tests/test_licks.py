@@ -53,12 +53,17 @@ def test_planted_motif_has_top_drop_score():
     top = licks[0]
     assert top["motif"] == planted_steps
     assert top["past_count"] == 9 and top["present_count"] == 0
-    # its 4- and 5-note sub-motifs are also found and ranked highly
-    sub = [d for d in licks[:10] if d["length"] in (4, 5)]
-    assert sub
+    # its 4- and 5-note sub-motifs never occur without the full lick: closed-pattern filtering removes them
+    assert not any(d["length"] < 5 and _sub(d["motif"], planted_steps) and d["past_count"] == 9 for d in licks)
+    open_licks = mine_licks(past, present, LicksConfig(closed_only=False))
+    assert any(d["length"] == 4 and _sub(d["motif"], planted_steps) for d in open_licks[:10])
     ex = top["example"]
     assert ex["pitches"] == [p for p, _ in PLANTED]
     assert ex["onsets_beats"] == [s / 4 for _, s in PLANTED]
+
+
+def _sub(short, long):
+    return any(long[i : i + len(short)] == short for i in range(len(long) - len(short) + 1))
 
 
 def test_realize_lick_fits_range_and_anchor():

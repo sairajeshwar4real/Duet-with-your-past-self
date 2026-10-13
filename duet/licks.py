@@ -14,7 +14,9 @@ Method:
    motifs are transposition- and tempo-invariant.
 4. Frequencies are counts per 1000 top-line notes in each period, and
    ``drop_score = freq_past / (freq_present + eps)``; motifs with fewer than
-   ``min_past_count`` Past occurrences are discarded.
+   ``min_past_count`` Past occurrences are discarded. With ``closed_only``, a motif is
+   dropped when a one-step-longer motif containing it has the same Past count (it is
+   only ever played as part of that longer lick).
 
 Output ``data/licks/P01.json`` lists motifs sorted by ``drop_score`` with a playable
 example (relative pitches, onsets and durations in beats) taken from a real Past occurrence.
@@ -148,8 +150,29 @@ def mine_licks(past: Sequence[tuple[str, float, Sequence[Note]]], present: Seque
             "drop_score": round(f_past / (f_present + cfg.eps), 4),
             "example": playable_example(past_examples[motif]),
         })
+    if cfg.closed_only:
+        licks = closed_motifs(licks)
     licks.sort(key=lambda d: (-d["drop_score"], -d["length"], -d["past_count"]))
     return licks
+
+
+def _contains(longer: Sequence, shorter: Sequence) -> bool:
+    k = len(shorter)
+    return any(list(longer[i : i + k]) == list(shorter) for i in range(len(longer) - k + 1))
+
+
+def closed_motifs(licks: list[dict]) -> list[dict]:
+    """Keep only *closed* motifs: drop one if a longer kept motif contains it with the same Past count
+    (i.e. it never occurs in the Past without that extension)."""
+    by_len: dict[int, list[dict]] = defaultdict(list)
+    for d in licks:
+        by_len[len(d["motif"])].append(d)
+    out = []
+    for d in licks:
+        longer = by_len.get(len(d["motif"]) + 1, [])
+        if not any(o["past_count"] == d["past_count"] and _contains(o["motif"], d["motif"]) for o in longer):
+            out.append(d)
+    return out
 
 
 def format_table(licks: Sequence[dict], n: int = 10) -> str:

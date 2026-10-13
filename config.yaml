@@ -42,7 +42,9 @@ preprocess:
   pitch_min: 21
   pitch_max: 108
   augment_valid: false
-  tail_window: true       # also emit one overlapping window covering the leftover tail
+  time_split: true        # cut chunks at the 100 s time limit instead of dropping them (sparse playing)
+  allow_short: true       # keep sequences shorter than 1024 tokens (right-padded, ignored in the loss)
+  tail_window: true       # time_split=false only: one overlapping window covering the leftover tail
   seed: 0
 
 licks:
@@ -53,6 +55,7 @@ licks:
   max_ioi_beats: 2.0      # gaps longer than this split phrases
   min_past_count: 3
   eps: 0.5                # smoothing for drop_score (per-1000-note frequencies)
+  closed_only: true       # drop a motif if a longer motif containing it has the same Past count
   top_n_print: 10
 
 model:

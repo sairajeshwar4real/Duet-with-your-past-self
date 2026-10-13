@@ -21,8 +21,11 @@ def test_dataset_and_mix():
     ds = SequenceDataset([[1, 2, 3], [4, 5, 6]])
     item = ds[1]
     assert item["input_ids"].tolist() == [4, 5, 6] and item["labels"].tolist() == [4, 5, 6]
+    short = SequenceDataset([[1, 2], [1, 2, 3]])[0]
+    assert short["input_ids"].tolist() == [1, 2, 0] and short["labels"].tolist() == [1, 2, -100]
+    assert short["attention_mask"].tolist() == [1, 1, 0]
     with pytest.raises(ValueError):
-        SequenceDataset([[1, 2], [1, 2, 3]])
+        SequenceDataset([])
     mixed = mix_sequences([[1]] * 10, [[2]] * 3, ratio=0.5)
     assert len(mixed) == 15 and mixed.count([2]) == 5
 

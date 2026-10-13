@@ -9,8 +9,9 @@ Outputs per participant in ``data/processed/P01/``:
 
 * ``sessions/<stem>.json``: cleaned notes + metadata + period (past_train/past_valid/present)
 * ``split.json``: which session went where
-* ``train.txt`` / ``valid.txt``: one 1024-token sequence per line, in the exact format
-  of ``anticipation/tokenize.py`` (autoregressive mode, no anticipated controls)
+* ``train.txt`` / ``valid.txt``: one sequence per line, in the format of
+  ``anticipation/tokenize.py`` (autoregressive mode, no anticipated controls); see
+  :func:`build_sequences` for how sparse playing is handled (``time_split``)
 
 Sequence format: each session (after transposition augmentation) is a track
 ``[SEPARATOR]*3 + ops.pad(events)``; tracks are concatenated, cut into chunks of
@@ -33,7 +34,7 @@ from typing import Optional, Sequence
 
 from anticipation import ops
 from anticipation.config import EVENT_SIZE, M, MAX_TIME
-from anticipation.vocab import AUTOREGRESS, SEPARATOR
+from anticipation.vocab import AUTOREGRESS, SEPARATOR, TIME_OFFSET
 
 from duet.config import Config, PreprocessConfig, load_config, setup_logging
 from duet.tokens import Note, notes_to_events, sort_notes, transpose
@@ -213,8 +214,55 @@ def augment_transpositions(notes: Sequence[Note], tmin: int, tmax: int, pitch_mi
     return out
 
 
-def build_sequences(tracks: Sequence[Sequence[Note]], tail_window: bool = True) -> tuple[list[list[int]], int]:
-    """Build 1024-token training sequences. Returns ``(sequences, n_dropped_for_time)``."""
+def _time_split_bounds(stream: Sequence[int], max_tokens: int = CHUNK) -> list[tuple[int, int]]:
+    """Token ranges of at most ``max_tokens`` whose relativized times all stay below ``MAX_TIME``.
+
+    Mirrors ``ops.min_time``/``ops.translate``: events before the first separator in a
+    chunk are shifted by the chunk's first event time; events after a separator keep
+    their (track-relative) times.
+    """
+    bounds = []
+    i, n = 0, len(stream)
+    while i < n:
+        end = min(i + max_tokens, n)
+        base: Optional[int] = None
+        j = i
+        while j < end:
+            if stream[j + 2] == SEPARATOR:
+                base = 0
+            else:
+                t = stream[j] - TIME_OFFSET
+                base = t if base is None else base
+                if t - base >= MAX_TIME:
+                    break
+            j += 3
+        bounds.append((i, j))
+        i = j
+    return bounds
+
+
+def build_sequences(
+    tracks: Sequence[Sequence[Note]],
+    tail_window: bool = True,
+    allow_short: bool = True,
+    time_split: bool = True,
+    min_short_events: int = 16,
+) -> tuple[list[list[int]], int]:
+    """Build training sequences. Returns ``(sequences, n_dropped_for_time)``.
+
+    ``time_split=False`` reproduces ``anticipation/tokenize.py`` exactly: fixed 1023-token
+    chunks, and chunks spanning >= 100 s are dropped (``tail_window`` then adds one
+    overlapping window covering a leftover tail).
+
+    ``time_split=True`` (default) cuts a chunk early when its relativized time would reach
+    ``MAX_TIME`` instead of dropping it, so sparse playing (fewer than ~3.4 events/s,
+    REST padding included) is not lost. Such chunks, and the final remainder, are
+    shorter than 1024 tokens; :class:`duet.finetune.SequenceDataset` right-pads them with
+    ignored labels. The token-level format is unchanged.
+
+    With ``allow_short``, short sequences of at least ``min_short_events`` events are kept,
+    so a small validation split is never silently empty.
+    """
     concatenated: list[int] = []
     for notes in tracks:
         if not notes:
@@ -234,11 +282,19 @@ def build_sequences(tracks: Sequence[Sequence[Note]], tail_window: bool = True) 
             return
         seqs.append([AUTOREGRESS] + seq)
 
+    if time_split:
+        for a, b in _time_split_bounds(concatenated):
+            if b - a == CHUNK or (allow_short and (b - a) // 3 >= min_short_events):
+                finish(concatenated[a:b])
+        return seqs, dropped
+
     n_full = len(concatenated) // CHUNK
     for i in range(n_full):
         finish(concatenated[i * CHUNK : (i + 1) * CHUNK])
     if tail_window and len(concatenated) % CHUNK and len(concatenated) >= CHUNK:
         finish(concatenated[-CHUNK:])
+    if allow_short and 0 < len(concatenated) < CHUNK:
+        finish(concatenated)
     return seqs, dropped
 
 
@@ -330,8 +386,8 @@ def preprocess_participant(cfg: Config, participant: str, cutoff: Optional[str] 
     else:
         valid_tracks = cleaned[PAST_VALID]
 
-    train, dropped_t = build_sequences(train_tracks, pc.tail_window)
-    valid, dropped_v = build_sequences(valid_tracks, pc.tail_window)
+    train, dropped_t = build_sequences(train_tracks, pc.tail_window, pc.allow_short, pc.time_split)
+    valid, dropped_v = build_sequences(valid_tracks, pc.tail_window, pc.allow_short, pc.time_split)
     write_sequences(train, out_dir / "train.txt")
     write_sequences(valid, out_dir / "valid.txt")
 
