@@ -17,7 +17,7 @@ midi:
   input_port: null        # null = first available input port
   output_port: null       # null = create virtual output port (below)
   virtual_output_name: "Duet AI"
-  ai_channel: 1           # 1-based MIDI channel for AI notes
+  ai_channel: 2           # 1-based MIDI channel for AI notes
   click_channel: 10       # 1-based; channel 10 = GM drums
 
 click:
