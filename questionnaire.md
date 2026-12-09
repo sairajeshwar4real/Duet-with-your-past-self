@@ -1,6 +1,6 @@
 # Duet With Your Past Self: Session Questionnaire
 
-**Procedure (per participant, ~45 min).** After the 4-week recording period, the participant
+**Procedure (per participant, ~45 min).** After the two-week recording period, the participant
 jams with each partner in a counterbalanced (Latin-square) order. Each partner is shown only
 as a code ("Partner A", "Partner B", "Partner C"); the experimenter's sheet maps codes to conditions:
 
@@ -74,4 +74,4 @@ P01,1,A,base,callresponse,5,2,4,2,6,5,6,7,6,5,6,6,7,6,6,6,C,5,"nice but generic"
 P01,2,C,personal,callresponse,6,6,6,4,7,7,8,8,7,6,8,7,8,8,7,8,C,5,"it played my old blues run!"
 ```
 
-Analyse with `python -m duet.study.analyze results/questionnaire.csv`.
+Analyse with `python evaluate.py study results/questionnaire.csv`.
