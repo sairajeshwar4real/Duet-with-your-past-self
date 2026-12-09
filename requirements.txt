@@ -18,8 +18,5 @@ peft>=0.10
 tqdm>=4.66
 anticipation @ git+https://github.com/jthickstun/anticipation.git
 
-# Optional fallback backend (REMI + small GPT-2); only needed with model.backend: remi
-# miditok>=3.0
-
 # Dev
 pytest>=8.0

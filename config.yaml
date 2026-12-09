@@ -1,5 +1,5 @@
 # Duet With Your Past Self: central configuration.
-# Every CLI reads this file (override with --config PATH); CLI flags override values here.
+# duet.py and evaluate.py read this file (override with --config PATH); CLI flags override values here.
 
 paths:
   raw_dir: data/raw
@@ -59,19 +59,12 @@ licks:
   top_n_print: 10
 
 model:
-  backend: anticipation   # anticipation | remi | dummy
+  backend: anticipation   # anticipation | dummy (random notes, no model)
   base_model: stanford-crfm/music-small-800k
   device: auto            # auto | mps | cpu
   history_s: 20.0         # seconds of context fed to the model
   top_p: 0.95
   trim_to_tokens: 768     # when the context fills up mid-generation, trim to this many tokens
-  remi:
-    model_path: models/remi_base
-    maestro_dir: data/maestro
-    n_layer: 6
-    n_embd: 384
-    n_head: 6
-    context: 1024
 
 finetune:
   lora: false
